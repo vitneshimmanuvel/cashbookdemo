@@ -17,11 +17,31 @@ import reportRoutes from './routes/reports.js';
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const isVercel = Boolean(process.env.VERCEL);
-const uploadsDir = isVercel ? '/tmp/cashbook-uploads' : path.resolve(__dirname, '../uploads');
-fs.mkdirSync(uploadsDir, { recursive: true });
+const isServerless = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NOW_REGION
+);
+
+function resolveUploadsDir(): string {
+  if (isServerless) return '/tmp/cashbook-uploads';
+  try {
+    if (import.meta.url) {
+      return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../uploads');
+    }
+  } catch {}
+  return path.resolve(process.cwd(), 'uploads');
+}
+
+const uploadsDir = resolveUploadsDir();
+
+function ensureUploadsDir() {
+  try {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  } catch (err) {
+    console.warn('Could not create uploads directory:', err);
+  }
+}
+
+ensureUploadsDir();
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -33,7 +53,7 @@ app.use(
 );
 app.use(
   cors({
-    origin: isVercel
+    origin: isServerless
       ? true
       : process.env.CLIENT_URL
       ? [process.env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173']
@@ -46,7 +66,10 @@ app.use('/uploads', express.static(uploadsDir));
 
 // Receipt / Bill Attachment Upload
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
+  destination: (_req, _file, cb) => {
+    ensureUploadsDir();
+    cb(null, uploadsDir);
+  },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
     const safeExt = ['.png', '.jpg', '.jpeg', '.webp', '.pdf'].includes(ext) ? ext : '.bin';
@@ -65,12 +88,26 @@ const upload = multer({
 });
 
 app.get('/api/health', async (_req, res) => {
+  const hasDatabaseUrl = Boolean(process.env.DATABASE_URL?.trim());
+  const hasJwtSecret = Boolean(process.env.JWT_SECRET?.trim());
   try {
     const dbCheck = await pool.query('SELECT NOW() AS now');
-    return res.json({ status: 'ok', database: 'connected', serverTime: dbCheck.rows[0].now });
+    return res.json({
+      status: 'ok',
+      database: 'connected',
+      hasDatabaseUrl,
+      hasJwtSecret,
+      serverTime: dbCheck.rows[0].now,
+    });
   } catch (err) {
     console.error('Health check DB error:', err);
-    return res.status(503).json({ status: 'degraded', database: 'disconnected' });
+    return res.status(503).json({
+      status: 'degraded',
+      database: 'disconnected',
+      hasDatabaseUrl,
+      hasJwtSecret,
+      error: err instanceof Error ? err.message : 'Database connection failed',
+    });
   }
 });
 
@@ -97,7 +134,7 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(400).json({ error: err.message || 'Unexpected server error' });
 });
 
-if (!isVercel) {
+if (!isServerless) {
   app.listen(PORT, () => {
     console.log(`CashBook API running on http://localhost:${PORT}`);
   });

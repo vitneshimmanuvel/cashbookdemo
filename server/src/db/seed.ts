@@ -5,7 +5,12 @@ import { pool } from './pool.js';
 import { runSchemaSetup } from './setup.js';
 import { seedBusinessDefaults } from '../utils/defaults.js';
 
-const __filename = fileURLToPath(import.meta.url);
+function getSafeFilename(): string {
+  try {
+    if (import.meta.url) return fileURLToPath(import.meta.url);
+  } catch {}
+  return '';
+}
 
 function daysAgo(days: number): string {
   const d = new Date();
@@ -286,7 +291,8 @@ export async function runSeed() {
   return ownerId;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
+const currentSeedFile = getSafeFilename();
+if (currentSeedFile && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentSeedFile)) {
   runSeed()
     .then(() => process.exit(0))
     .catch((err) => {
