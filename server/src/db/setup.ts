@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool } from './pool.js';
+import { SCHEMA_SQL } from './schemaSql.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,10 +13,7 @@ export async function runSchemaSetup() {
     path.resolve(__dirname, '../../src/db/schema.sql'),
   ];
   const schemaPath = candidates.find((p) => fs.existsSync(p));
-  if (!schemaPath) {
-    throw new Error(`schema.sql not found in: ${candidates.join(', ')}`);
-  }
-  const sql = fs.readFileSync(schemaPath, 'utf-8');
+  const sql = schemaPath ? fs.readFileSync(schemaPath, 'utf-8') : SCHEMA_SQL;
   console.log('Applying CashBook PostgreSQL schema to Neon database...');
   await pool.query(sql);
   console.log('Schema applied successfully.');
