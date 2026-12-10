@@ -292,7 +292,7 @@ export async function runSeed() {
 }
 
 const currentSeedFile = getSafeFilename();
-if (currentSeedFile && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentSeedFile)) {
+if (!process.env.VERCEL && currentSeedFile && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentSeedFile)) {
   runSeed()
     .then(() => process.exit(0))
     .catch((err) => {

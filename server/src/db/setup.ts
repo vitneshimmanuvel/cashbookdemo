@@ -32,7 +32,7 @@ export async function runSchemaSetup() {
 }
 
 const currentFile = getSafeFilename();
-if (currentFile && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFile)) {
+if (!process.env.VERCEL && currentFile && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFile)) {
   runSchemaSetup()
     .then(() => process.exit(0))
     .catch((err) => {
